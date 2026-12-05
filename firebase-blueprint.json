@@ -1,0 +1,360 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized Karinkuttikkavu Temple Committee Admin user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Signed-in user profile, role, approval status, and preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "fullName": { "type": "string" },
+        "fullNameMl": { "type": "string" },
+        "phone": { "type": "string" },
+        "houseName": { "type": "string" },
+        "membershipId": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "activeStatus": { "type": "string", "enum": ["active", "inactive"] },
+        "preferredLanguage": { "type": "string", "enum": ["en", "ml"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "fullName", "role", "approvalStatus", "activeStatus", "createdAt", "updatedAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Karinkuttikkavu Temple Kuri member directory record.",
+      "type": "object",
+      "properties": {
+        "membershipId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "fullNameMl": { "type": "string" },
+        "phone": { "type": "string" },
+        "houseName": { "type": "string" },
+        "email": { "type": "string" },
+        "linkedUid": { "type": "string" },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "activeStatus": { "type": "string", "enum": ["active", "inactive"] },
+        "notes": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["membershipId", "fullName", "phone", "approvalStatus", "activeStatus", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "KuriGroup": {
+      "title": "KuriGroup",
+      "description": "Temple Kuri/Chitty scheme configuration and progress.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "nameMl": { "type": "string" },
+        "kuriAmount": { "type": "integer" },
+        "installmentAmount": { "type": "integer" },
+        "durationMonths": { "type": "integer" },
+        "currentMonth": { "type": "integer" },
+        "collectionDay": { "type": "integer" },
+        "rulesText": { "type": "string" },
+        "rulesTextMl": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "completed", "archived"] },
+        "participantUids": { "type": "array" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "nameMl", "kuriAmount", "installmentAmount", "durationMonths", "currentMonth", "collectionDay", "status", "participantUids", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "KuriEnrollment": {
+      "title": "KuriEnrollment",
+      "description": "Member token enrollment and passbook summary inside a Kuri group.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string" },
+        "groupName": { "type": "string" },
+        "groupNameMl": { "type": "string" },
+        "memberId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "memberNameMl": { "type": "string" },
+        "membershipId": { "type": "string" },
+        "linkedUid": { "type": "string" },
+        "tokenNumber": { "type": "integer" },
+        "totalPaid": { "type": "integer" },
+        "advanceBalance": { "type": "integer" },
+        "outstandingBalance": { "type": "integer" },
+        "paidMonthsCount": { "type": "integer" },
+        "prizedMonth": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "prized", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "groupName", "memberId", "memberName", "membershipId", "tokenNumber", "totalPaid", "advanceBalance", "outstandingBalance", "paidMonthsCount", "status", "createdAt", "updatedAt"]
+    },
+    "InstallmentSchedule": {
+      "title": "InstallmentSchedule",
+      "description": "Monthly installment tracking per Kuri enrollment.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string" },
+        "enrollmentId": { "type": "string" },
+        "memberId": { "type": "string" },
+        "linkedUid": { "type": "string" },
+        "tokenNumber": { "type": "integer" },
+        "monthNumber": { "type": "integer" },
+        "dueDateLabel": { "type": "string" },
+        "expectedAmount": { "type": "integer" },
+        "paidAmount": { "type": "integer" },
+        "advanceApplied": { "type": "integer" },
+        "status": { "type": "string", "enum": ["paid", "partial", "advance", "pending", "overdue"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "enrollmentId", "memberId", "tokenNumber", "monthNumber", "dueDateLabel", "expectedAmount", "paidAmount", "advanceApplied", "status", "updatedAt"]
+    },
+    "PaymentTransaction": {
+      "title": "PaymentTransaction",
+      "description": "Payment record, verification state, and digital receipt details.",
+      "type": "object",
+      "properties": {
+        "receiptNumber": { "type": "string" },
+        "groupId": { "type": "string" },
+        "groupName": { "type": "string" },
+        "groupNameMl": { "type": "string" },
+        "enrollmentId": { "type": "string" },
+        "memberId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "memberNameMl": { "type": "string" },
+        "membershipId": { "type": "string" },
+        "linkedUid": { "type": "string" },
+        "tokenNumber": { "type": "integer" },
+        "monthNumber": { "type": "integer" },
+        "amount": { "type": "integer" },
+        "paymentMode": { "type": "string", "enum": ["CASH", "UPI", "BANK"] },
+        "paymentRef": { "type": "string" },
+        "proofImageBase64": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["verified", "pending_verification", "rejected", "reconciled"] },
+        "recordedByUid": { "type": "string" },
+        "recordedByName": { "type": "string" },
+        "verifiedByUid": { "type": "string" },
+        "notes": { "type": "string" },
+        "paidAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["receiptNumber", "groupId", "groupName", "enrollmentId", "memberId", "memberName", "membershipId", "tokenNumber", "monthNumber", "amount", "paymentMode", "verificationStatus", "recordedByUid", "recordedByName", "paidAt", "updatedAt"]
+    },
+    "KuriDraw": {
+      "title": "KuriDraw",
+      "description": "Monthly Kuri Narukkeduppu draw schedule, winner, and payout status.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string" },
+        "groupName": { "type": "string" },
+        "groupNameMl": { "type": "string" },
+        "monthNumber": { "type": "integer" },
+        "scheduledDate": { "type": "string" },
+        "winnerEnrollmentId": { "type": "string" },
+        "winnerMemberId": { "type": "string" },
+        "winnerToken": { "type": "integer" },
+        "winnerName": { "type": "string" },
+        "winnerNameMl": { "type": "string" },
+        "prizeAmount": { "type": "integer" },
+        "payoutStatus": { "type": "string", "enum": ["scheduled", "prized_pending_payout", "disbursed"] },
+        "payoutMode": { "type": "string" },
+        "payoutReference": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "conductedByUid": { "type": "string" },
+        "drawDate": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "groupName", "monthNumber", "scheduledDate", "prizeAmount", "payoutStatus", "participantUids", "conductedByUid", "drawDate", "updatedAt"]
+    },
+    "CashbookEntry": {
+      "title": "CashbookEntry",
+      "description": "Temple cashbook, income, expense, Kuri collection, and payout register.",
+      "type": "object",
+      "properties": {
+        "entryType": { "type": "string", "enum": ["KURI_COLLECTION", "KURI_PAYOUT", "TEMPLE_INCOME", "TEMPLE_EXPENSE", "RECONCILIATION"] },
+        "category": { "type": "string" },
+        "categoryMl": { "type": "string" },
+        "amount": { "type": "integer" },
+        "paymentMode": { "type": "string", "enum": ["CASH", "UPI", "BANK"] },
+        "referenceId": { "type": "string" },
+        "groupId": { "type": "string" },
+        "description": { "type": "string" },
+        "recordedByUid": { "type": "string" },
+        "recordedByName": { "type": "string" },
+        "entryDate": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entryType", "category", "amount", "paymentMode", "description", "recordedByUid", "recordedByName", "entryDate"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Due alerts, payment confirmations, draw results, and temple announcements.",
+      "type": "object",
+      "properties": {
+        "targetUid": { "type": "string" },
+        "title": { "type": "string" },
+        "titleMl": { "type": "string" },
+        "message": { "type": "string" },
+        "messageMl": { "type": "string" },
+        "category": { "type": "string", "enum": ["REMINDER", "DUE_ALERT", "OVERDUE", "PAYMENT_CONFIRM", "DRAW_RESULT", "TEMPLE_ANNOUNCEMENT"] },
+        "groupId": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetUid", "title", "message", "category", "createdByUid", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and financial audit trail.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actionType": { "type": "string" },
+        "targetCollection": { "type": "string" },
+        "targetId": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actionType", "targetCollection", "targetId", "summary", "createdAt"]
+    },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Single-use SHA-256 hashed invite code for committee officer onboarding.",
+      "type": "object",
+      "properties": {
+        "codeHash": { "type": "string" },
+        "invitedEmail": { "type": "string" },
+        "roleId": { "type": "string" },
+        "roleName": { "type": "string" },
+        "permissions": { "type": "array" },
+        "used": { "type": "boolean" },
+        "claimedByUid": { "type": "string" },
+        "expiresAtMillis": { "type": "integer" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["codeHash", "invitedEmail", "roleId", "roleName", "permissions", "used", "expiresAtMillis", "createdByUid", "createdAt"]
+    },
+    "ApprovalRequest": {
+      "title": "ApprovalRequest",
+      "description": "Maker-checker dual approval request for payouts, reconciliations, and high-value transactions.",
+      "type": "object",
+      "properties": {
+        "requestType": { "type": "string" },
+        "targetId": { "type": "string" },
+        "summary": { "type": "string" },
+        "amount": { "type": "integer" },
+        "payloadJson": { "type": "string" },
+        "makerUid": { "type": "string" },
+        "makerName": { "type": "string" },
+        "checkerUid": { "type": "string" },
+        "checkerName": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending_checker", "approved", "rejected"] },
+        "decisionNotes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestType", "targetId", "summary", "amount", "payloadJson", "makerUid", "makerName", "status", "createdAt", "updatedAt"]
+    },
+    "TempleAppConfig": {
+      "title": "TempleAppConfig",
+      "description": "No-Code Super Admin Studio live configuration (themes, dynamic fields, templates, RBAC, modules).",
+      "type": "object",
+      "properties": {
+        "version": { "type": "integer" },
+        "templeNameEn": { "type": "string" },
+        "themePreset": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["version", "templeNameEn", "updatedAt"]
+    },
+    "ConfigVersionSnapshot": {
+      "title": "ConfigVersionSnapshot",
+      "description": "Immutable version snapshot for Super Admin Studio history & rollback.",
+      "type": "object",
+      "properties": {
+        "version": { "type": "integer" },
+        "configJson": { "type": "string" },
+        "publishedByUid": { "type": "string" },
+        "changeNote": { "type": "string" },
+        "publishedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["version", "configJson", "publishedByUid", "publishedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Verified temple committee admins."
+    },
+    "/adminInvites/{codeHash}": {
+      "schema": { "$ref": "#/entities/AdminInvite" },
+      "description": "Cryptographic single-use admin invite codes."
+    },
+    "/userProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles, role assignments, and approval status."
+    },
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Temple Kuri members directory with nominee & KYC info."
+    },
+    "/kuriGroups/{groupId}": {
+      "schema": { "$ref": "#/entities/KuriGroup" },
+      "description": "Temple Kuri groups and scheme rules."
+    },
+    "/kuriEnrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/KuriEnrollment" },
+      "description": "Member enrollments and passbooks within Kuri groups."
+    },
+    "/installments/{installmentId}": {
+      "schema": { "$ref": "#/entities/InstallmentSchedule" },
+      "description": "Monthly installment schedule records."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentTransaction" },
+      "description": "Payment records, proofs, and QR-verified digital receipts."
+    },
+    "/kuriDraws/{drawId}": {
+      "schema": { "$ref": "#/entities/KuriDraw" },
+      "description": "Monthly Kuri Narukkeduppu draws and prize payouts."
+    },
+    "/cashbook/{entryId}": {
+      "schema": { "$ref": "#/entities/CashbookEntry" },
+      "description": "Temple cashbook, income, expense, and payout entries."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Announcements, due alerts, and payment confirmations."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable financial and administrative audit logs."
+    },
+    "/appConfigs/{configId}": {
+      "schema": { "$ref": "#/entities/TempleAppConfig" },
+      "description": "No-Code Super Admin Studio live configuration."
+    },
+    "/configVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/ConfigVersionSnapshot" },
+      "description": "Immutable Super Admin Studio version history."
+    },
+    "/approvalRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/ApprovalRequest" },
+      "description": "Maker-checker approval queue."
+    }
+  }
+}

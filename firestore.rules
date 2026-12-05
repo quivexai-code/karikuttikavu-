@@ -1,0 +1,579 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email is string;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedEmail() && request.auth.token.email == 'quivexai@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidAdmin(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             (!('roleId' in data) || (data.roleId is string && data.roleId.size() <= 60)) &&
+             (!('roleName' in data) || (data.roleName is string && data.roleName.size() <= 80)) &&
+             (!('permissions' in data) || (data.permissions is list && data.permissions.size() <= 30)) &&
+             (!('superAdmin' in data) || data.superAdmin is bool) &&
+             (!('inviteCodeHash' in data) || (data.inviteCodeHash is string && data.inviteCodeHash.size() <= 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function hasValidAdminInvite(data) {
+      return ('inviteCodeHash' in data) &&
+             isValidId(data.inviteCodeHash) &&
+             exists(/databases/$(database)/documents/adminInvites/$(data.inviteCodeHash)) &&
+             get(/databases/$(database)/documents/adminInvites/$(data.inviteCodeHash)).data.used == false &&
+             (
+               get(/databases/$(database)/documents/adminInvites/$(data.inviteCodeHash)).data.invitedEmail == '' ||
+               (isVerifiedEmail() && get(/databases/$(database)/documents/adminInvites/$(data.inviteCodeHash)).data.invitedEmail == request.auth.token.email)
+             ) &&
+             data.roleId == get(/databases/$(database)/documents/adminInvites/$(data.inviteCodeHash)).data.roleId &&
+             data.roleName == get(/databases/$(database)/documents/adminInvites/$(data.inviteCodeHash)).data.roleName &&
+             data.permissions == get(/databases/$(database)/documents/adminInvites/$(data.inviteCodeHash)).data.permissions &&
+             (!('superAdmin' in data) || data.superAdmin == false);
+    }
+
+    function isValidAdminInvite(data) {
+      return data.codeHash is string && isValidId(data.codeHash) &&
+             data.invitedEmail is string && data.invitedEmail.size() <= 160 &&
+             data.roleId is string && data.roleId.size() >= 1 && data.roleId.size() <= 60 &&
+             data.roleName is string && data.roleName.size() >= 1 && data.roleName.size() <= 80 &&
+             data.permissions is list && data.permissions.size() <= 30 &&
+             data.used is bool &&
+             (!('claimedByUid' in data) || (data.claimedByUid is string && data.claimedByUid.size() <= 128)) &&
+             data.expiresAtMillis is int &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidUserProfile(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+             (!('fullNameMl' in data) || (data.fullNameMl is string && data.fullNameMl.size() <= 160)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+             (!('houseName' in data) || (data.houseName is string && data.houseName.size() <= 160)) &&
+             (!('membershipId' in data) || (data.membershipId is string && data.membershipId.size() <= 40)) &&
+             data.role in ['admin', 'member'] &&
+             data.approvalStatus in ['pending', 'approved', 'rejected'] &&
+             data.activeStatus in ['active', 'inactive'] &&
+             (!('preferredLanguage' in data) || data.preferredLanguage in ['en', 'ml']) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMember(data) {
+      return data.membershipId is string && data.membershipId.size() >= 2 && data.membershipId.size() <= 40 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+             (!('fullNameMl' in data) || (data.fullNameMl is string && data.fullNameMl.size() <= 160)) &&
+             data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 30 &&
+             (!('houseName' in data) || (data.houseName is string && data.houseName.size() <= 160)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             (!('linkedUid' in data) || (data.linkedUid is string && data.linkedUid.size() <= 128)) &&
+             data.approvalStatus in ['pending', 'approved', 'rejected'] &&
+             data.activeStatus in ['active', 'inactive'] &&
+             (!('nomineeName' in data) || (data.nomineeName is string && data.nomineeName.size() <= 120)) &&
+             (!('nomineeRelation' in data) || (data.nomineeRelation is string && data.nomineeRelation.size() <= 60)) &&
+             (!('nomineePhone' in data) || (data.nomineePhone is string && data.nomineePhone.size() <= 30)) &&
+             (!('idProofType' in data) || (data.idProofType is string && data.idProofType.size() <= 60)) &&
+             (!('idProofNumberMasked' in data) || (data.idProofNumberMasked is string && data.idProofNumberMasked.size() <= 40)) &&
+             (!('documentBase64' in data) || (data.documentBase64 is string && data.documentBase64.size() <= 200000)) &&
+             (!('customFields' in data) || (data.customFields is map && data.customFields.size() <= 20)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidKuriGroup(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             data.nameMl is string && data.nameMl.size() >= 1 && data.nameMl.size() <= 160 &&
+             data.kuriAmount is int && data.kuriAmount > 0 && data.kuriAmount <= 100000000 &&
+             data.installmentAmount is int && data.installmentAmount > 0 && data.installmentAmount <= 10000000 &&
+             data.durationMonths is int && data.durationMonths >= 1 && data.durationMonths <= 120 &&
+             data.currentMonth is int && data.currentMonth >= 1 && data.currentMonth <= data.durationMonths + 1 &&
+             data.collectionDay is int && data.collectionDay >= 1 && data.collectionDay <= 28 &&
+             (!('graceDays' in data) || (data.graceDays is int && data.graceDays >= 0 && data.graceDays <= 30)) &&
+             (!('lateFeeAmount' in data) || (data.lateFeeAmount is int && data.lateFeeAmount >= 0 && data.lateFeeAmount <= 50000)) &&
+             (!('maxAdvanceMonths' in data) || (data.maxAdvanceMonths is int && data.maxAdvanceMonths >= 1 && data.maxAdvanceMonths <= 60)) &&
+             (!('rulesText' in data) || (data.rulesText is string && data.rulesText.size() <= 1000)) &&
+             (!('rulesTextMl' in data) || (data.rulesTextMl is string && data.rulesTextMl.size() <= 1200)) &&
+             data.status in ['active', 'completed', 'archived'] &&
+             data.participantUids is list && data.participantUids.size() <= 200 &&
+             (data.participantUids.size() == 0 || data.participantUids[0] is string) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidKuriEnrollment(data) {
+      return data.groupId is string && isValidId(data.groupId) &&
+             data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 120 &&
+             (!('groupNameMl' in data) || (data.groupNameMl is string && data.groupNameMl.size() <= 160)) &&
+             data.memberId is string && isValidId(data.memberId) &&
+             data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 120 &&
+             (!('memberNameMl' in data) || (data.memberNameMl is string && data.memberNameMl.size() <= 160)) &&
+             data.membershipId is string && data.membershipId.size() >= 2 && data.membershipId.size() <= 40 &&
+             (!('linkedUid' in data) || (data.linkedUid is string && data.linkedUid.size() <= 128)) &&
+             data.tokenNumber is int && data.tokenNumber >= 1 && data.tokenNumber <= 500 &&
+             data.totalPaid is int && data.totalPaid >= 0 &&
+             data.advanceBalance is int && data.advanceBalance >= 0 &&
+             data.outstandingBalance is int && data.outstandingBalance >= 0 &&
+             data.paidMonthsCount is int && data.paidMonthsCount >= 0 && data.paidMonthsCount <= 120 &&
+             (!('prizedMonth' in data) || (data.prizedMonth is int && data.prizedMonth >= 1 && data.prizedMonth <= 120)) &&
+             data.status in ['active', 'prized', 'closed'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInstallment(data) {
+      return data.groupId is string && isValidId(data.groupId) &&
+             data.enrollmentId is string && isValidId(data.enrollmentId) &&
+             data.memberId is string && isValidId(data.memberId) &&
+             (!('linkedUid' in data) || (data.linkedUid is string && data.linkedUid.size() <= 128)) &&
+             data.tokenNumber is int && data.tokenNumber >= 1 && data.tokenNumber <= 500 &&
+             data.monthNumber is int && data.monthNumber >= 1 && data.monthNumber <= 120 &&
+             data.dueDateLabel is string && data.dueDateLabel.size() >= 2 && data.dueDateLabel.size() <= 40 &&
+             data.expectedAmount is int && data.expectedAmount > 0 &&
+             data.paidAmount is int && data.paidAmount >= 0 &&
+             data.advanceApplied is int && data.advanceApplied >= 0 &&
+             (!('penaltyAmount' in data) || (data.penaltyAmount is int && data.penaltyAmount >= 0)) &&
+             data.status in ['paid', 'partial', 'advance', 'pending', 'overdue'] &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPayment(data) {
+      return data.receiptNumber is string && data.receiptNumber.size() >= 3 && data.receiptNumber.size() <= 60 &&
+             data.groupId is string && isValidId(data.groupId) &&
+             data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 120 &&
+             (!('groupNameMl' in data) || (data.groupNameMl is string && data.groupNameMl.size() <= 160)) &&
+             data.enrollmentId is string && isValidId(data.enrollmentId) &&
+             data.memberId is string && isValidId(data.memberId) &&
+             data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 120 &&
+             (!('memberNameMl' in data) || (data.memberNameMl is string && data.memberNameMl.size() <= 160)) &&
+             data.membershipId is string && data.membershipId.size() >= 2 && data.membershipId.size() <= 40 &&
+             (!('linkedUid' in data) || (data.linkedUid is string && data.linkedUid.size() <= 128)) &&
+             data.tokenNumber is int && data.tokenNumber >= 1 && data.tokenNumber <= 500 &&
+             data.monthNumber is int && data.monthNumber >= 1 && data.monthNumber <= 120 &&
+             data.amount is int && data.amount > 0 && data.amount <= 100000000 &&
+             (!('penaltyAmount' in data) || (data.penaltyAmount is int && data.penaltyAmount >= 0 && data.penaltyAmount <= 1000000)) &&
+             data.paymentMode in ['CASH', 'UPI', 'BANK'] &&
+             (!('paymentRef' in data) || (data.paymentRef is string && data.paymentRef.size() <= 120)) &&
+             (!('proofImageBase64' in data) || (data.proofImageBase64 is string && data.proofImageBase64.size() <= 200000)) &&
+             (!('qrPayload' in data) || (data.qrPayload is string && data.qrPayload.size() <= 260)) &&
+             (!('receiptFooterSnapshot' in data) || (data.receiptFooterSnapshot is string && data.receiptFooterSnapshot.size() <= 400)) &&
+             (!('idempotencyKey' in data) || (data.idempotencyKey is string && data.idempotencyKey.size() <= 128)) &&
+             (!('customFields' in data) || (data.customFields is map && data.customFields.size() <= 20)) &&
+             data.verificationStatus in ['verified', 'pending_verification', 'rejected', 'reconciled'] &&
+             data.recordedByUid is string && data.recordedByUid.size() >= 1 && data.recordedByUid.size() <= 128 &&
+             data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 120 &&
+             (!('verifiedByUid' in data) || (data.verifiedByUid is string && data.verifiedByUid.size() <= 128)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             isValidTimestamp(data.paidAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidKuriDraw(data) {
+      return data.groupId is string && isValidId(data.groupId) &&
+             data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 120 &&
+             (!('groupNameMl' in data) || (data.groupNameMl is string && data.groupNameMl.size() <= 160)) &&
+             data.monthNumber is int && data.monthNumber >= 1 && data.monthNumber <= 120 &&
+             data.scheduledDate is string && data.scheduledDate.size() >= 2 && data.scheduledDate.size() <= 40 &&
+             (!('winnerEnrollmentId' in data) || (data.winnerEnrollmentId is string && data.winnerEnrollmentId.size() <= 128)) &&
+             (!('winnerMemberId' in data) || (data.winnerMemberId is string && data.winnerMemberId.size() <= 128)) &&
+             (!('winnerToken' in data) || (data.winnerToken is int && data.winnerToken >= 1 && data.winnerToken <= 500)) &&
+             (!('winnerName' in data) || (data.winnerName is string && data.winnerName.size() <= 120)) &&
+             (!('winnerNameMl' in data) || (data.winnerNameMl is string && data.winnerNameMl.size() <= 160)) &&
+             data.prizeAmount is int && data.prizeAmount >= 0 &&
+             data.payoutStatus in ['scheduled', 'prized_pending_payout', 'disbursed'] &&
+             (!('payoutMode' in data) || (data.payoutMode is string && data.payoutMode.size() <= 30)) &&
+             (!('payoutReference' in data) || (data.payoutReference is string && data.payoutReference.size() <= 120)) &&
+             data.participantUids is list && data.participantUids.size() <= 200 &&
+             (data.participantUids.size() == 0 || data.participantUids[0] is string) &&
+             data.conductedByUid is string && data.conductedByUid.size() >= 1 && data.conductedByUid.size() <= 128 &&
+             isValidTimestamp(data.drawDate) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCashbookEntry(data) {
+      return data.entryType in ['KURI_COLLECTION', 'KURI_PAYOUT', 'TEMPLE_INCOME', 'TEMPLE_EXPENSE', 'RECONCILIATION'] &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+             (!('categoryMl' in data) || (data.categoryMl is string && data.categoryMl.size() <= 120)) &&
+             data.amount is int && data.amount >= -100000000 && data.amount <= 100000000 &&
+             data.paymentMode in ['CASH', 'UPI', 'BANK'] &&
+             (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 128)) &&
+             (!('groupId' in data) || (data.groupId is string && data.groupId.size() <= 128)) &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 400 &&
+             data.recordedByUid is string && data.recordedByUid.size() >= 1 && data.recordedByUid.size() <= 128 &&
+             data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 120 &&
+             isValidTimestamp(data.entryDate);
+    }
+
+    function isValidNotification(data) {
+      return data.targetUid is string && data.targetUid.size() >= 1 && data.targetUid.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             (!('titleMl' in data) || (data.titleMl is string && data.titleMl.size() <= 180)) &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 600 &&
+             (!('messageMl' in data) || (data.messageMl is string && data.messageMl.size() <= 800)) &&
+             data.category in ['REMINDER', 'DUE_ALERT', 'OVERDUE', 'PAYMENT_CONFIRM', 'DRAW_RESULT', 'TEMPLE_ANNOUNCEMENT'] &&
+             (!('groupId' in data) || (data.groupId is string && data.groupId.size() <= 128)) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+             data.actionType is string && data.actionType.size() >= 2 && data.actionType.size() <= 60 &&
+             data.targetCollection is string && data.targetCollection.size() >= 2 && data.targetCollection.size() <= 60 &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidApprovalRequest(data) {
+      return data.requestType in ['PAYOUT', 'RECONCILE', 'HIGH_VALUE_PAYMENT', 'MEMBER_APPROVAL'] &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400 &&
+             data.amount is int && data.amount >= 0 &&
+             data.payloadJson is string && data.payloadJson.size() <= 4000 &&
+             data.makerUid is string && data.makerUid.size() >= 1 && data.makerUid.size() <= 128 &&
+             data.makerName is string && data.makerName.size() >= 1 && data.makerName.size() <= 120 &&
+             (!('checkerUid' in data) || (data.checkerUid is string && data.checkerUid.size() <= 128)) &&
+             (!('checkerName' in data) || (data.checkerName is string && data.checkerName.size() <= 120)) &&
+             data.status in ['pending_checker', 'approved', 'rejected'] &&
+             (!('decisionNotes' in data) || (data.decisionNotes is string && data.decisionNotes.size() <= 400)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // 1. Admins registry (protected against self-promotion without valid invite)
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(uid) &&
+                    isValidAdmin(incoming()) &&
+                    incoming().keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+                    incoming().keys().hasOnly(['uid', 'email', 'displayName', 'roleId', 'roleName', 'permissions', 'superAdmin', 'inviteCodeHash', 'createdAt', 'updatedAt']) &&
+                    incoming().uid == uid &&
+                    (
+                      (isBootstrappedAdmin() && request.auth.uid == uid) ||
+                      isAdmin() ||
+                      (request.auth.uid == uid && hasValidAdminInvite(incoming()))
+                    );
+      allow update: if isAdmin() && isValidId(uid) && isValidAdmin(incoming()) &&
+                    incoming().uid == existing().uid &&
+                    incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    // 1b. Admin Invites (single-use cryptographic setup codes)
+    match /adminInvites/{codeHash} {
+      allow get: if isSignedIn() && isValidId(codeHash);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(codeHash) &&
+                    isValidAdminInvite(incoming()) &&
+                    incoming().codeHash == codeHash &&
+                    incoming().used == false &&
+                    incoming().keys().hasAll(['codeHash', 'invitedEmail', 'roleId', 'roleName', 'permissions', 'used', 'expiresAtMillis', 'createdByUid', 'createdAt']) &&
+                    incoming().keys().hasOnly(['codeHash', 'invitedEmail', 'roleId', 'roleName', 'permissions', 'used', 'claimedByUid', 'expiresAtMillis', 'createdByUid', 'createdAt']);
+      allow update: if isValidId(codeHash) && (
+        isAdmin() ||
+        (
+          isSignedIn() &&
+          existing().used == false &&
+          incoming().used == true &&
+          incoming().claimedByUid == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['used', 'claimedByUid'])
+        )
+      );
+      allow delete: if isAdmin() && isValidId(codeHash);
+    }
+
+    // 2. User profiles (PII & role protected)
+    match /userProfiles/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(uid) &&
+                    isValidUserProfile(incoming()) &&
+                    incoming().keys().hasAll(['uid', 'email', 'fullName', 'role', 'approvalStatus', 'activeStatus', 'createdAt', 'updatedAt']) &&
+                    incoming().keys().hasOnly(['uid', 'email', 'fullName', 'fullNameMl', 'phone', 'houseName', 'membershipId', 'role', 'approvalStatus', 'activeStatus', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+                    (
+                      isAdmin() ||
+                      (
+                        request.auth.uid == uid &&
+                        existsAfter(/databases/$(database)/documents/admins/$(uid)) &&
+                        incoming().uid == request.auth.uid &&
+                        incoming().role == 'admin' &&
+                        incoming().approvalStatus == 'approved' &&
+                        incoming().activeStatus == 'active'
+                      ) ||
+                      (
+                        request.auth.uid == uid &&
+                        incoming().uid == request.auth.uid &&
+                        incoming().role == 'member' &&
+                        incoming().approvalStatus == 'pending' &&
+                        incoming().activeStatus == 'active'
+                      )
+                    );
+      allow update: if isSignedIn() && isValidId(uid) &&
+                    isValidUserProfile(incoming()) &&
+                    incoming().uid == existing().uid &&
+                    incoming().createdAt == existing().createdAt &&
+                    (
+                      isAdmin() ||
+                      (
+                        request.auth.uid == uid &&
+                        existsAfter(/databases/$(database)/documents/admins/$(uid)) &&
+                        incoming().role == 'admin' &&
+                        incoming().approvalStatus == 'approved'
+                      ) ||
+                      (
+                        request.auth.uid == uid &&
+                        incoming().role == existing().role &&
+                        incoming().approvalStatus == existing().approvalStatus &&
+                        incoming().activeStatus == existing().activeStatus &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'fullNameMl', 'phone', 'houseName', 'preferredLanguage', 'updatedAt'])
+                      )
+                    );
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // 3. Members directory
+    match /members/{memberId} {
+      allow get: if isSignedIn() && isValidId(memberId) && (
+        isAdmin() ||
+        existing().linkedUid == request.auth.uid ||
+        (isVerifiedEmail() && existing().email == request.auth.token.email)
+      );
+      allow list: if isAdmin() ||
+                  (isSignedIn() && resource.data.linkedUid == request.auth.uid) ||
+                  (isVerifiedEmail() && resource.data.email == request.auth.token.email);
+      allow create: if isSignedIn() && isValidId(memberId) &&
+                    isValidMember(incoming()) &&
+                    incoming().keys().hasAll(['membershipId', 'fullName', 'phone', 'approvalStatus', 'activeStatus', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                    incoming().keys().hasOnly(['membershipId', 'fullName', 'fullNameMl', 'phone', 'houseName', 'email', 'linkedUid', 'approvalStatus', 'activeStatus', 'nomineeName', 'nomineeRelation', 'nomineePhone', 'idProofType', 'idProofNumberMasked', 'documentBase64', 'customFields', 'notes', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                    (
+                      isAdmin() ||
+                      (
+                        memberId == request.auth.uid &&
+                        incoming().linkedUid == request.auth.uid &&
+                        incoming().createdByUid == request.auth.uid &&
+                        incoming().approvalStatus == 'pending' &&
+                        incoming().activeStatus == 'active'
+                      )
+                    );
+      allow update: if isSignedIn() && isValidId(memberId) &&
+                    isValidMember(incoming()) &&
+                    incoming().createdByUid == existing().createdByUid &&
+                    incoming().createdAt == existing().createdAt &&
+                    (
+                      isAdmin() ||
+                      (
+                        isVerifiedEmail() &&
+                        existing().email == request.auth.token.email &&
+                        !('linkedUid' in existing()) &&
+                        incoming().linkedUid == request.auth.uid &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'updatedAt'])
+                      ) ||
+                      (
+                        existing().linkedUid == request.auth.uid &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'fullNameMl', 'phone', 'houseName', 'nomineeName', 'nomineeRelation', 'nomineePhone', 'updatedAt'])
+                      )
+                    );
+      allow delete: if isAdmin() && isValidId(memberId);
+    }
+
+    // 4. Kuri groups
+    match /kuriGroups/{groupId} {
+      allow get: if isSignedIn() && isValidId(groupId) && (isAdmin() || request.auth.uid in existing().participantUids);
+      allow list: if isAdmin() || (isSignedIn() && request.auth.uid in resource.data.participantUids);
+      allow create: if isAdmin() && isValidId(groupId) &&
+                    isValidKuriGroup(incoming()) &&
+                    incoming().keys().hasAll(['name', 'nameMl', 'kuriAmount', 'installmentAmount', 'durationMonths', 'currentMonth', 'collectionDay', 'status', 'participantUids', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                    incoming().keys().hasOnly(['name', 'nameMl', 'kuriAmount', 'installmentAmount', 'durationMonths', 'currentMonth', 'collectionDay', 'graceDays', 'lateFeeAmount', 'maxAdvanceMonths', 'rulesText', 'rulesTextMl', 'status', 'participantUids', 'createdByUid', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(groupId) &&
+                    isValidKuriGroup(incoming()) &&
+                    incoming().createdByUid == existing().createdByUid &&
+                    incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(groupId);
+    }
+
+    // 5. Kuri enrollments
+    match /kuriEnrollments/{enrollmentId} {
+      allow get: if isSignedIn() && isValidId(enrollmentId) && (isAdmin() || existing().linkedUid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.linkedUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(enrollmentId) &&
+                    isValidKuriEnrollment(incoming()) &&
+                    incoming().keys().hasAll(['groupId', 'groupName', 'memberId', 'memberName', 'membershipId', 'tokenNumber', 'totalPaid', 'advanceBalance', 'outstandingBalance', 'paidMonthsCount', 'status', 'createdAt', 'updatedAt']) &&
+                    incoming().keys().hasOnly(['groupId', 'groupName', 'groupNameMl', 'memberId', 'memberName', 'memberNameMl', 'membershipId', 'linkedUid', 'tokenNumber', 'totalPaid', 'advanceBalance', 'outstandingBalance', 'paidMonthsCount', 'prizedMonth', 'status', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(enrollmentId) &&
+                    isValidKuriEnrollment(incoming()) &&
+                    incoming().groupId == existing().groupId &&
+                    incoming().memberId == existing().memberId &&
+                    incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(enrollmentId);
+    }
+
+    // 6. Monthly installments
+    match /installments/{installmentId} {
+      allow get: if isSignedIn() && isValidId(installmentId) && (isAdmin() || existing().linkedUid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.linkedUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(installmentId) &&
+                    isValidInstallment(incoming()) &&
+                    incoming().keys().hasAll(['groupId', 'enrollmentId', 'memberId', 'tokenNumber', 'monthNumber', 'dueDateLabel', 'expectedAmount', 'paidAmount', 'advanceApplied', 'status', 'updatedAt']) &&
+                    incoming().keys().hasOnly(['groupId', 'enrollmentId', 'memberId', 'linkedUid', 'tokenNumber', 'monthNumber', 'dueDateLabel', 'expectedAmount', 'paidAmount', 'advanceApplied', 'penaltyAmount', 'status', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(installmentId) &&
+                    isValidInstallment(incoming()) &&
+                    incoming().groupId == existing().groupId &&
+                    incoming().enrollmentId == existing().enrollmentId;
+      allow delete: if isAdmin() && isValidId(installmentId);
+    }
+
+    // 7. Payments & digital QR receipts
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (isAdmin() || existing().linkedUid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.linkedUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(paymentId) &&
+                    isValidPayment(incoming()) &&
+                    incoming().keys().hasAll(['receiptNumber', 'groupId', 'groupName', 'enrollmentId', 'memberId', 'memberName', 'membershipId', 'tokenNumber', 'monthNumber', 'amount', 'paymentMode', 'verificationStatus', 'recordedByUid', 'recordedByName', 'paidAt', 'updatedAt']) &&
+                    incoming().keys().hasOnly(['receiptNumber', 'groupId', 'groupName', 'groupNameMl', 'enrollmentId', 'memberId', 'memberName', 'memberNameMl', 'membershipId', 'linkedUid', 'tokenNumber', 'monthNumber', 'amount', 'penaltyAmount', 'paymentMode', 'paymentRef', 'proofImageBase64', 'qrPayload', 'receiptFooterSnapshot', 'idempotencyKey', 'customFields', 'verificationStatus', 'recordedByUid', 'recordedByName', 'verifiedByUid', 'notes', 'paidAt', 'updatedAt']) &&
+                    (
+                      isAdmin() ||
+                      (
+                        incoming().linkedUid == request.auth.uid &&
+                        incoming().recordedByUid == request.auth.uid &&
+                        incoming().verificationStatus == 'pending_verification' &&
+                        incoming().paymentMode in ['UPI', 'BANK']
+                      )
+                    );
+      allow update: if isAdmin() && isValidId(paymentId) &&
+                    isValidPayment(incoming()) &&
+                    incoming().groupId == existing().groupId &&
+                    incoming().enrollmentId == existing().enrollmentId &&
+                    incoming().paidAt == existing().paidAt;
+      allow delete: if isAdmin() && isValidId(paymentId);
+    }
+
+    // 8. Kuri draws & payouts
+    match /kuriDraws/{drawId} {
+      allow get: if isSignedIn() && isValidId(drawId) && (isAdmin() || request.auth.uid in existing().participantUids);
+      allow list: if isAdmin() || (isSignedIn() && request.auth.uid in resource.data.participantUids);
+      allow create: if isAdmin() && isValidId(drawId) &&
+                    isValidKuriDraw(incoming()) &&
+                    incoming().keys().hasAll(['groupId', 'groupName', 'monthNumber', 'scheduledDate', 'prizeAmount', 'payoutStatus', 'participantUids', 'conductedByUid', 'drawDate', 'updatedAt']) &&
+                    incoming().keys().hasOnly(['groupId', 'groupName', 'groupNameMl', 'monthNumber', 'scheduledDate', 'winnerEnrollmentId', 'winnerMemberId', 'winnerToken', 'winnerName', 'winnerNameMl', 'prizeAmount', 'payoutStatus', 'payoutMode', 'payoutReference', 'participantUids', 'conductedByUid', 'drawDate', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(drawId) &&
+                    isValidKuriDraw(incoming()) &&
+                    incoming().groupId == existing().groupId &&
+                    incoming().drawDate == existing().drawDate;
+      allow delete: if isAdmin() && isValidId(drawId);
+    }
+
+    // 9. Cashbook (admin only)
+    match /cashbook/{entryId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(entryId) &&
+                    isValidCashbookEntry(incoming()) &&
+                    incoming().keys().hasAll(['entryType', 'category', 'amount', 'paymentMode', 'description', 'recordedByUid', 'recordedByName', 'entryDate']) &&
+                    incoming().keys().hasOnly(['entryType', 'category', 'categoryMl', 'amount', 'paymentMode', 'referenceId', 'groupId', 'description', 'recordedByUid', 'recordedByName', 'entryDate']);
+      allow update: if isAdmin() && isValidId(entryId) && isValidCashbookEntry(incoming()) && incoming().entryDate == existing().entryDate;
+      allow delete: if isAdmin() && isValidId(entryId);
+    }
+
+    // 10. Notifications & temple announcements
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (isAdmin() || existing().targetUid == request.auth.uid || existing().targetUid == 'ALL');
+      allow list: if isAdmin() || (isSignedIn() && (resource.data.targetUid == request.auth.uid || resource.data.targetUid == 'ALL'));
+      allow create: if isAdmin() && isValidId(notificationId) &&
+                    isValidNotification(incoming()) &&
+                    incoming().keys().hasAll(['targetUid', 'title', 'message', 'category', 'createdByUid', 'createdAt']) &&
+                    incoming().keys().hasOnly(['targetUid', 'title', 'titleMl', 'message', 'messageMl', 'category', 'groupId', 'createdByUid', 'createdAt']);
+      allow update: if isAdmin() && isValidId(notificationId) && isValidNotification(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    // 11. Immutable audit logs (admin read/create only)
+    match /auditLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) &&
+                    isValidAuditLog(incoming()) &&
+                    incoming().keys().hasAll(['actorUid', 'actorName', 'actionType', 'targetCollection', 'targetId', 'summary', 'createdAt']) &&
+                    incoming().keys().hasOnly(['actorUid', 'actorName', 'actionType', 'targetCollection', 'targetId', 'summary', 'createdAt']);
+      allow update, delete: if false;
+    }
+
+    // 12. No-Code Super Admin Live Config
+    match /appConfigs/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(configId) &&
+                            incoming().version is int && incoming().version >= 1 &&
+                            incoming().templeNameEn is string && incoming().templeNameEn.size() >= 2 &&
+                            isValidTimestamp(incoming().updatedAt);
+      allow delete: if isAdmin() && isValidId(configId) && configId != 'live';
+    }
+
+    // 13. Immutable Config Version History (for Rollback)
+    match /configVersions/{versionId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(versionId) &&
+                    incoming().version is int && incoming().version >= 1 &&
+                    incoming().configJson is string && incoming().configJson.size() >= 2 &&
+                    incoming().publishedByUid is string &&
+                    isValidTimestamp(incoming().publishedAt);
+      allow update, delete: if false;
+    }
+
+    // 14. Maker-Checker Approval Requests
+    match /approvalRequests/{requestId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(requestId) &&
+                    isValidApprovalRequest(incoming()) &&
+                    incoming().makerUid == request.auth.uid &&
+                    incoming().status == 'pending_checker';
+      allow update: if isAdmin() && isValidId(requestId) &&
+                    isValidApprovalRequest(incoming()) &&
+                    existing().status == 'pending_checker' &&
+                    incoming().status in ['approved', 'rejected'] &&
+                    incoming().makerUid == existing().makerUid &&
+                    incoming().createdAt == existing().createdAt &&
+                    incoming().checkerUid == request.auth.uid;
+      allow delete: if false;
+    }
+  }
+}

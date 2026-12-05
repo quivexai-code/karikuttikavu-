@@ -1,0 +1,6 @@
+{
+  "name": "Temple Kuri",
+  "description": "Karinkuttikkavu Temple Kuri & Chitty Management App (English & Malayalam)",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
